@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音高辨識訓練 Perfect Pitch Trainer</title>
+<style>
+:root{--bg:#10141c;--panel:#1a2130;--panel2:#232d42;--text:#e8ecf4;--muted:#9aa7bd;--accent:#ffb454;--accent2:#57c7ff;--good:#4ade80;--bad:#f87171;--border:#2e3a52}
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+.wrap{max-width:820px;margin:0 auto;padding:16px 14px 40px}
+h1{font-size:1.5rem;margin:.2em 0 .1em}
+.sub{color:var(--muted);margin:0 0 14px;font-size:.95rem}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label{font-size:.92rem;color:var(--muted)}
+select{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 8px;font-size:1rem}
+button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 16px;font-size:1rem;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.98)}
+button.primary{background:var(--accent);color:#1a1206;border-color:var(--accent);font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button.active{background:var(--accent2);color:#06222f;border-color:var(--accent2);font-weight:700}
+.answers{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px;margin:14px 0}
+.answers button{padding:16px 4px;font-size:1.05rem;font-weight:700}
+.answers button small{display:block;font-weight:400;color:var(--muted);font-size:.75rem}
+.answers button.correct{background:var(--good);color:#06250f;border-color:var(--good)}
+.answers button.correct small{color:#06250f}
+.answers button.wrong{background:var(--bad);color:#2b0606;border-color:var(--bad)}
+.answers button.wrong small{color:#2b0606}
+.piano{display:flex;justify-content:center;margin:12px auto;max-width:520px;height:110px;position:relative}
+.wkey{flex:1;background:#f4f1ea;border:1px solid #999;border-radius:0 0 6px 6px;position:relative;cursor:pointer}
+.wkey span{position:absolute;bottom:4px;left:0;right:0;text-align:center;color:#555;font-size:.75rem}
+.wkey.flash{background:var(--accent2)}
+.bkey{position:absolute;top:0;width:9%;height:62%;background:#1c1c22;border-radius:0 0 5px 5px;z-index:2;cursor:pointer;transform:translateX(-50%)}
+.bkey.flash{background:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.stat{background:var(--panel2);border-radius:10px;padding:10px;text-align:center}
+.stat b{display:block;font-size:1.3rem}
+.stat span{color:var(--muted);font-size:.82rem}
+#feedback{min-height:1.7em;font-size:1.1rem;text-align:center}
+table.matrix{border-collapse:collapse;font-size:.72rem;margin:8px auto}
+table.matrix th,table.matrix td{border:1px solid var(--border);padding:3px 5px;text-align:center;min-width:30px}
+table.matrix th{color:var(--muted)}
+.notice{background:#2a2113;border:1px solid #6b5320;border-radius:12px;padding:12px 14px;font-size:.92rem}
+footer{color:var(--muted);font-size:.85rem;margin-top:24px;border-top:1px solid var(--border);padding-top:12px}
+.scrollx{overflow-x:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🎹 音高辨識訓練</h1>
+<p class="sub">聽音辨名：單音、音程、和弦性質三種練習，含參考音（相對音感）與無參考（絕對音感）模式。</p>
+
+<div class="notice">🎧 <b>誠實說明：</b>成人透過訓練獲得真正「絕對音感（perfect pitch）」的證據相當有限——多數研究顯示成年後難以建立穩定的絕對音高標籤，頂多學會少數錨點音。<b>相對音感（relative pitch）則確實可訓練</b>，也是音樂實務中最有用的能力。建議先用參考音模式練相對音感，再挑戰無參考模式。本站僅供音樂教育與娛樂。</div>
+
+<div class="card">
+<div class="tabs" id="modeTabs">
+<button data-mode="note" class="active">🎵 單音辨識</button>
+<button data-mode="interval">↕️ 音程辨識</button>
+<button data-mode="chord">🎼 和弦性質</button>
+</div>
+<div class="row">
+<label>參考音
+<select id="selRef">
+<option value="ref" selected>先播參考音 C（相對音感）</option>
+<option value="abs">無參考（絕對音感挑戰）</option>
+</select></label>
+<label>音域（八度）
+<select id="selOctLo"><option value="2">C2</option><option value="3" selected>C3</option><option value="4">C4</option></select>
+～
+<select id="selOctHi"><option value="3">B3</option><option value="4" selected>B4</option><option value="5">B5</option><option value="6">B6</option></select>
+</label>
+<label id="dirWrap"><input type="checkbox" id="chkDown"> 音程包含下行</label>
+</div>
+
+<div class="piano" id="piano" aria-hidden="true"></div>
+
+<div class="row" style="justify-content:center">
+<button class="primary" id="btnPlay" style="font-size:1.15rem;padding:14px 26px">▶ 播放題目</button>
+<button id="btnReplay" disabled>🔁 重播</button>
+<button id="btnRefTone">🎯 只聽參考音 C4</button>
+</div>
+<p id="feedback">選好模式後按「播放題目」，聽完點選答案。答對後自動下一題。</p>
+<div class="answers" id="answers"></div>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">📊 成績</h2>
+<div class="stats">
+<div class="stat"><b id="stAcc">–</b><span>總正確率</span></div>
+<div class="stat"><b id="stTotal">0</b><span>總題數</span></div>
+<div class="stat"><b id="stStreak">0</b><span>目前連對</span></div>
+<div class="stat"><b id="stBest">0</b><span>最佳連對</span></div>
+<div class="stat"><b id="stNote">–</b><span>單音正確率</span></div>
+<div class="stat"><b id="stInterval">–</b><span>音程正確率</span></div>
+<div class="stat"><b id="stChord">–</b><span>和弦正確率</span></div>
+</div>
+<h3>單音混淆矩陣（列＝正確音，欄＝你的答案）</h3>
+<div class="scrollx"><table class="matrix" id="matrix"></table></div>
+<p id="matrixNote" style="color:var(--muted);font-size:.9rem"></p>
+<button id="btnReset">清除所有紀錄</button>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">練習建議</h2>
+<p><b>相對音感路線（推薦）：</b>開參考音模式，先把每個音程與熟悉旋律連結（例如大三度＝《當聖徒進行時》開頭），和弦先分辨大小調色彩再進階七和弦。混淆矩陣能指出你常把哪兩個音搞混（例如 F♯ 與 G），針對性多聽。</p>
+<p><b>絕對音感挑戰：</b>關閉參考音、縮小音域到一個八度，從辨認 C 與 F♯ 等錨點開始。即使進步有限，對音高色彩的敏感度仍會提升。</p>
+<p style="color:var(--muted)">音色為 WebAudio 合成的類鋼琴音（諧波疊加＋衰減包絡），所有聲音在本機即時產生。</p>
+</div>
+
+<footer>免責聲明：本站為音樂教育與娛樂用途，不宣稱能讓使用者獲得絕對音感；成人絕對音感訓練證據有限，相對音感則可經練習改善。請注意音量，保護聽力。紀錄僅儲存在你的瀏覽器（localStorage）。</footer>
+</div>
+
+<script>
+"use strict";
+/* ================= core logic (pure, testable) ================= */
+var NOTE_NAMES=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
+var SOLFEGE=["Do","Di","Re","Ri","Mi","Fa","Fi","Sol","Si","La","Li","Ti"];
+var INTERVALS=[
+  {semitones:1,name:"小二度",short:"m2"},{semitones:2,name:"大二度",short:"M2"},
+  {semitones:3,name:"小三度",short:"m3"},{semitones:4,name:"大三度",short:"M3"},
+  {semitones:5,name:"完全四度",short:"P4"},{semitones:6,name:"三全音",short:"TT"},
+  {semitones:7,name:"完全五度",short:"P5"},{semitones:8,name:"小六度",short:"m6"},
+  {semitones:9,name:"大六度",short:"M6"},{semitones:10,name:"小七度",short:"m7"},
+  {semitones:11,name:"大七度",short:"M7"},{semitones:12,name:"完全八度",short:"P8"}
+];
+var CHORD_QUALITIES={
+  major:{label:"大三和弦",short:"Maj",intervals:[0,4,7]},
+  minor:{label:"小三和弦",short:"min",intervals:[0,3,7]},
+  dim:{label:"減三和弦",short:"dim",intervals:[0,3,6]},
+  aug:{label:"增三和弦",short:"aug",intervals:[0,4,8]},
+  maj7:{label:"大七和弦",short:"Maj7",intervals:[0,4,7,11]},
+  dom7:{label:"屬七和弦",short:"7",intervals:[0,4,7,10]},
+  min7:{label:"小七和弦",short:"m7",intervals:[0,3,7,10]},
+  m7b5:{label:"半減七和弦",short:"ø7",intervals:[0,3,6,10]},
+  dim7:{label:"減七和弦",short:"°7",intervals:[0,3,6,9]}
+};
+var CHORD_KEYS=Object.keys(CHORD_QUALITIES);
+var REF_MIDI=60; /* C4 */
+
+function midiToFreq(midi){return 440*Math.pow(2,(midi-69)/12);}
+function freqToMidi(freq){return 69+12*Math.log2(freq/440);}
+function pitchClass(midi){return ((midi%12)+12)%12;}
+function noteName(midi){return NOTE_NAMES[pitchClass(midi)]+(Math.floor(midi/12)-1);}
+function mulberry32(seed){
+  var a=seed>>>0;
+  return function(){
+    a|=0;a=a+0x6D2B79F5|0;
+    var t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return((t^t>>>14)>>>0)/4294967296;
+  };
+}
+
+/* opts: {octaveLo, octaveHi, allowDown}
+   note:     {type, midi, pitchClass}
+   interval: {type, root, semitones, direction(+1/-1), midis:[a,b]}
+   chord:    {type, root, quality, midis:[...]}                        */
+function generateQuestion(mode,opts,rng){
+  opts=opts||{};rng=rng||Math.random;
+  var lo=(opts.octaveLo==null?3:opts.octaveLo)*12+12;      /* C of octaveLo */
+  var hi=(opts.octaveHi==null?4:opts.octaveHi)*12+23;      /* B of octaveHi */
+  if(hi<lo){var t=lo;lo=hi;hi=t;}
+  function randMidi(a,b){return a+Math.floor(rng()*(b-a+1));}
+  if(mode==="interval"){
+    var iv=INTERVALS[Math.floor(rng()*INTERVALS.length)];
+    var dir=(opts.allowDown&&rng()<0.5)?-1:1;
+    var root=dir>0?randMidi(lo,hi-iv.semitones):randMidi(lo+iv.semitones,hi);
+    return{type:"interval",root:root,semitones:iv.semitones,direction:dir,
+      midis:[root,root+dir*iv.semitones]};
+  }
+  if(mode==="chord"){
+    var quality=CHORD_KEYS[Math.floor(rng()*CHORD_KEYS.length)];
+    var span=Math.max.apply(null,CHORD_QUALITIES[quality].intervals);
+    var croot=randMidi(lo,hi-span);
+    return{type:"chord",root:croot,quality:quality,
+      midis:CHORD_QUALITIES[quality].intervals.map(function(s){return croot+s;})};
+  }
+  var midi=randMidi(lo,hi);
+  return{type:"note",midi:midi,pitchClass:pitchClass(midi),midis:[midi]};
+}
+
+/* answer: pitchClass (note) | semitones (interval) | quality key (chord) */
+function checkAnswer(question,answer){
+  if(!question)return false;
+  if(question.type==="note")return answer===question.pitchClass;
+  if(question.type==="interval")return answer===question.semitones;
+  if(question.type==="chord")return answer===question.quality;
+  return false;
+}
+function correctAnswerLabel(question){
+  if(question.type==="note")return noteName(question.midi);
+  if(question.type==="interval"){
+    var iv=INTERVALS.filter(function(i){return i.semitones===question.semitones;})[0];
+    return iv.name+(question.direction<0?"（下行）":"（上行）");
+  }
+  return NOTE_NAMES[pitchClass(question.root)]+" "+CHORD_QUALITIES[question.quality].label;
+}
+
+/* ================= stats + confusion matrix ================= */
+function emptyConfusion(){
+  var m=[];
+  for(var i=0;i<12;i++){m.push([]);for(var j=0;j<12;j++)m[i].push(0);}
+  return m;
+}
+function updateConfusion(matrix,actualPc,guessedPc){
+  var m=matrix.map(function(row){return row.slice();});
+  m[actualPc][guessedPc]++;
+  return m;
+}
+function confusionSummary(matrix){
+  var total=0,correct=0,worst=null;
+  for(var i=0;i<12;i++)for(var j=0;j<12;j++){
+    total+=matrix[i][j];
+    if(i===j)correct+=matrix[i][j];
+    else if(matrix[i][j]>0&&(!worst||matrix[i][j]>worst.count))
+      worst={actual:i,guessed:j,count:matrix[i][j]};
+  }
+  return{total:total,correct:correct,
+    accuracy:total?correct/total:null,worst:worst};
+}
+function emptyStats(){
+  return{modes:{note:{correct:0,total:0},interval:{correct:0,total:0},
+    chord:{correct:0,total:0}},
+    streak:0,bestStreak:0,confusion:emptyConfusion()};
+}
+function recordAnswer(stats,question,answer){
+  var s=JSON.parse(JSON.stringify(stats));
+  var ok=checkAnswer(question,answer);
+  var bucket=s.modes[question.type];
+  bucket.total++;if(ok)bucket.correct++;
+  if(ok){s.streak++;if(s.streak>s.bestStreak)s.bestStreak=s.streak;}
+  else s.streak=0;
+  if(question.type==="note")
+    s.confusion=updateConfusion(s.confusion,question.pitchClass,answer);
+  return{stats:s,correct:ok};
+}
+var STATS_KEY="perfect-pitch-stats-v1";
+function loadStats(){
+  try{
+    var raw=localStorage.getItem(STATS_KEY);
+    if(!raw)return emptyStats();
+    var s=JSON.parse(raw),e=emptyStats();
+    ["note","interval","chord"].forEach(function(m){
+      if(s.modes&&s.modes[m])e.modes[m]={correct:s.modes[m].correct|0,total:s.modes[m].total|0};
+    });
+    e.streak=s.streak|0;e.bestStreak=s.bestStreak|0;
+    if(Array.isArray(s.confusion)&&s.confusion.length===12&&
+       s.confusion.every(function(r){return Array.isArray(r)&&r.length===12;}))
+      e.confusion=s.confusion;
+    return e;
+  }catch(err){return emptyStats();}
+}
+function saveStats(stats){
+  try{localStorage.setItem(STATS_KEY,JSON.stringify(stats));}catch(e){}
+}
+
+/* ================= piano-like synth ================= */
+var audioCtx=null;
+function ensureAudio(){
+  try{
+    if(!audioCtx){
+      var AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC)return null;
+      audioCtx=new AC();
+    }
+    if(audioCtx.state==="suspended")audioCtx.resume();
+    return audioCtx;
+  }catch(e){return null;}
+}
+var HARMONICS=[1,0.55,0.32,0.18,0.1,0.05];
+function playNote(midi,when,dur){
+  var ctx=ensureAudio();if(!ctx)return false;
+  var t=ctx.currentTime+(when||0);
+  dur=dur||1.6;
+  var freq=midiToFreq(midi);
+  var master=ctx.createGain();
+  var filter=ctx.createBiquadFilter();
+  filter.type="lowpass";
+  filter.frequency.value=Math.min(9000,freq*8+800);
+  master.gain.setValueAtTime(0.0001,t);
+  master.gain.exponentialRampToValueAtTime(0.5,t+0.008);
+  master.gain.exponentialRampToValueAtTime(0.18,t+0.25);
+  master.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  filter.connect(master);master.connect(ctx.destination);
+  HARMONICS.forEach(function(amp,i){
+    var osc=ctx.createOscillator(),g=ctx.createGain();
+    osc.type="sine";osc.frequency.value=freq*(i+1);
+    g.gain.value=amp/(i+1);
+    osc.connect(g);g.connect(filter);
+    osc.start(t);osc.stop(t+dur+0.05);
+  });
+  return true;
+}
+function playQuestion(question,withRef){
+  var delay=0;
+  if(withRef){playNote(REF_MIDI,0,1.0);delay=1.1;}
+  if(question.type==="interval"){
+    playNote(question.midis[0],delay,1.2);
+    playNote(question.midis[1],delay+0.85,1.6);
+  }else if(question.type==="chord"){
+    question.midis.forEach(function(m){playNote(m,delay,2.0);});
+  }else{
+    playNote(question.midi,delay,1.8);
+  }
+}
+
+/* ================= UI ================= */
+var $=function(id){return document.getElementById(id);};
+var mode="note",question=null,answered=true,stats=loadStats(),nextTimer=null;
+
+/* decorative one-octave piano; flashes the answer pitch class */
+var pianoKeys={};
+(function buildPiano(){
+  var piano=$("piano"),whiteIdx=0;
+  var whitePcs=[0,2,4,5,7,9,11];
+  whitePcs.forEach(function(pc){
+    var k=document.createElement("div");
+    k.className="wkey";k.innerHTML="<span>"+NOTE_NAMES[pc]+"</span>";
+    piano.appendChild(k);pianoKeys[pc]=k;whiteIdx++;
+  });
+  [[1,1],[3,2],[6,4],[8,5],[10,6]].forEach(function(pair){
+    var k=document.createElement("div");
+    k.className="bkey";k.style.left=(pair[1]/7*100)+"%";
+    piano.appendChild(k);pianoKeys[pair[0]]=k;
+  });
+})();
+function flashKey(pc){
+  var k=pianoKeys[pc];if(!k)return;
+  k.classList.add("flash");
+  setTimeout(function(){k.classList.remove("flash");},900);
+}
+
+function answerOptions(){
+  if(mode==="note")
+    return NOTE_NAMES.map(function(n,pc){return{value:pc,label:n,sub:SOLFEGE[pc]};});
+  if(mode==="interval")
+    return INTERVALS.map(function(iv){return{value:iv.semitones,label:iv.name,sub:iv.short+" · "+iv.semitones+" 半音"};});
+  return CHORD_KEYS.map(function(k){
+    return{value:k,label:CHORD_QUALITIES[k].label,sub:CHORD_QUALITIES[k].short};
+  });
+}
+function renderAnswers(){
+  var box=$("answers");box.innerHTML="";
+  answerOptions().forEach(function(opt){
+    var b=document.createElement("button");
+    b.innerHTML=opt.label+"<small>"+opt.sub+"</small>";
+    b.dataset.value=opt.value;
+    b.addEventListener("click",function(){submitAnswer(opt.value,b);});
+    box.appendChild(b);
+  });
+}
+function currentOpts(){
+  return{octaveLo:parseInt($("selOctLo").value,10),
+    octaveHi:parseInt($("selOctHi").value,10),
+    allowDown:$("chkDown").checked};
+}
+function newQuestion(play){
+  clearTimeout(nextTimer);
+  question=generateQuestion(mode,currentOpts(),Math.random);
+  answered=false;
+  renderAnswers();
+  $("btnReplay").disabled=false;
+  $("feedback").textContent=mode==="note"?"這是什麼音？"
+    :mode==="interval"?"這是什麼音程？":"這是什麼和弦性質？";
+  if(play!==false)playQuestion(question,$("selRef").value==="ref");
+}
+function submitAnswer(value,btn){
+  if(!question||answered)return;
+  answered=true;
+  var result=recordAnswer(stats,question,value);
+  stats=result.stats;saveStats(stats);
+  var correctVal=question.type==="note"?question.pitchClass
+    :question.type==="interval"?question.semitones:question.quality;
+  Array.prototype.forEach.call($("answers").children,function(b){
+    var v=mode==="chord"?b.dataset.value:parseInt(b.dataset.value,10);
+    if(v===correctVal)b.classList.add("correct");
+    else if(b===btn)b.classList.add("wrong");
+    b.disabled=true;
+  });
+  if(question.type==="note")flashKey(question.pitchClass);
+  if(question.type==="chord")question.midis.forEach(function(m){flashKey(pitchClass(m));});
+  $("feedback").textContent=result.correct
+    ?"✅ 答對了！"+correctAnswerLabel(question)+(stats.streak>=3?"（連對 "+stats.streak+" 題🔥）":"")
+    :"❌ 正確答案是 "+correctAnswerLabel(question)+"。再聽一次記住它的感覺。";
+  if(!result.correct)playQuestion(question,false);
+  renderStats();
+  nextTimer=setTimeout(function(){newQuestion(true);},result.correct?1300:2600);
+}
+function pct(c,t){return t?Math.round(c/t*100)+"%":"–";}
+function renderStats(){
+  var tc=0,tt=0;
+  ["note","interval","chord"].forEach(function(m){
+    tc+=stats.modes[m].correct;tt+=stats.modes[m].total;
+  });
+  $("stAcc").textContent=pct(tc,tt);
+  $("stTotal").textContent=tt;
+  $("stStreak").textContent=stats.streak;
+  $("stBest").textContent=stats.bestStreak;
+  $("stNote").textContent=pct(stats.modes.note.correct,stats.modes.note.total);
+  $("stInterval").textContent=pct(stats.modes.interval.correct,stats.modes.interval.total);
+  $("stChord").textContent=pct(stats.modes.chord.correct,stats.modes.chord.total);
+  /* confusion matrix */
+  var tbl=$("matrix");tbl.innerHTML="";
+  var head=tbl.insertRow();
+  head.insertCell().textContent="正確\\答";
+  NOTE_NAMES.forEach(function(n){var th=document.createElement("th");th.textContent=n;head.appendChild(th);});
+  var max=1;
+  stats.confusion.forEach(function(r){r.forEach(function(v){if(v>max)max=v;});});
+  stats.confusion.forEach(function(row,i){
+    var tr=tbl.insertRow();
+    var th=document.createElement("th");th.textContent=NOTE_NAMES[i];tr.appendChild(th);
+    row.forEach(function(v,j){
+      var td=tr.insertCell();
+      td.textContent=v||"·";
+      if(v>0){
+        var a=0.15+0.75*(v/max);
+        td.style.background=i===j?"rgba(74,222,128,"+a+")":"rgba(248,113,113,"+a+")";
+        td.style.color="#10141c";td.style.fontWeight="700";
+      }
+    });
+  });
+  var sum=confusionSummary(stats.confusion);
+  $("matrixNote").textContent=sum.total===0
+    ?"完成單音辨識題目後，這裡會顯示你把哪些音搞混。"
+    :"單音共 "+sum.total+" 題，正確率 "+pct(sum.correct,sum.total)+
+     (sum.worst?"；最常把 "+NOTE_NAMES[sum.worst.actual]+" 誤認為 "+
+       NOTE_NAMES[sum.worst.guessed]+"（"+sum.worst.count+" 次）。":"；尚無混淆紀錄，漂亮！");
+}
+
+Array.prototype.forEach.call($("modeTabs").children,function(b){
+  b.addEventListener("click",function(){
+    mode=b.dataset.mode;
+    Array.prototype.forEach.call($("modeTabs").children,function(x){
+      x.classList.toggle("active",x===b);
+    });
+    $("dirWrap").style.visibility=mode==="interval"?"visible":"hidden";
+    question=null;answered=true;
+    renderAnswers();
+    $("btnReplay").disabled=true;
+    $("feedback").textContent="按「播放題目」開始"+b.textContent.trim()+"。";
+  });
+});
+$("dirWrap").style.visibility="hidden";
+$("btnPlay").addEventListener("click",function(){ensureAudio();newQuestion(true);});
+$("btnReplay").addEventListener("click",function(){
+  if(question)playQuestion(question,$("selRef").value==="ref");
+});
+$("btnRefTone").addEventListener("click",function(){playNote(REF_MIDI,0,1.4);flashKey(0);});
+$("btnReset").addEventListener("click",function(){
+  stats=emptyStats();saveStats(stats);renderStats();
+});
+renderAnswers();
+renderStats();
+
+window.__app={
+  NOTE_NAMES:NOTE_NAMES,INTERVALS:INTERVALS,CHORD_QUALITIES:CHORD_QUALITIES,
+  CHORD_KEYS:CHORD_KEYS,REF_MIDI:REF_MIDI,
+  midiToFreq:midiToFreq,freqToMidi:freqToMidi,pitchClass:pitchClass,
+  noteName:noteName,mulberry32:mulberry32,
+  generateQuestion:generateQuestion,checkAnswer:checkAnswer,
+  correctAnswerLabel:correctAnswerLabel,
+  emptyConfusion:emptyConfusion,updateConfusion:updateConfusion,
+  confusionSummary:confusionSummary,
+  emptyStats:emptyStats,recordAnswer:recordAnswer,loadStats:loadStats
+};
+</script>
+</body>
+</html>
